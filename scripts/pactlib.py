@@ -118,3 +118,24 @@ def can_i_deploy(
         environment,
         check=False,
     )
+
+
+def can_i_deploy_together(
+    consumer: str, provider: str, version: str
+) -> subprocess.CompletedProcess[str]:
+    """Ask whether these two pacticipants, both at `version`, work together (exit 0 means yes)."""
+    return pact_cli(
+        "broker",
+        "can-i-deploy",
+        "--broker-base-url",
+        BROKER,
+        "--pacticipant",
+        consumer,
+        "--version",
+        version,
+        "--pacticipant",
+        provider,
+        "--version",
+        version,
+        check=False,
+    )
