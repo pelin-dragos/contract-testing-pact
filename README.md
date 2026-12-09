@@ -1,53 +1,117 @@
 # contract-testing-pact
 
-Consumer-driven contract testing with Pact: two small services, a Pact Broker and a `can-i-deploy` gate.
+[![CI](https://github.com/pelin-dragos/contract-testing-pact/actions/workflows/ci.yml/badge.svg)](https://github.com/pelin-dragos/contract-testing-pact/actions/workflows/ci.yml)
 
-Work in progress (stage 5 of 7: breaking and compatible changes). The full README comes in stage 7.
+**Reports:** [test results](https://pelin-dragos.github.io/contract-testing-pact/) · [contract matrix](https://pelin-dragos.github.io/contract-testing-pact/matrix/)
 
-## The two services (stage 2)
+Two services that change independently without breaking each other. A consumer (`storefront`)
+states what it needs from a provider (`catalogue`) as a contract. The provider must prove it still
+satisfies every contract, and a deploy is blocked when a contract would break. The proof is not
+"the contract tests pass": 20 changes are planted in the provider one at a time, and each must be
+accepted or refused by the deploy gate exactly as written beforehand. All data is synthetic.
 
-- `catalogue` (provider, `src/catalogue`): `GET /products` and `GET /products/{id}`, every error in one shape (`{"error": {"code", "message"}}`).
-- `storefront` (consumer, `src/storefront`): calls the catalogue and shows prices the way a customer reads them. It reads only the fields it needs.
+## What it shows
+
+- **Consumer-driven contracts** with Pact: three interactions, and each contains only the fields
+  the consumer really reads ([why](docs/adr/0004-contract-names-what-is-read.md)).
+- **Provider verification from a broker**, with provider states that seed the data and no
+  test-only endpoint in the API.
+- **A deploy gate** (`can-i-deploy`): 12 of 12 planted breaking changes are refused, 6 of 6
+  compatible changes are accepted ([catalogue of changes](docs/breaking-changes.md)).
+- **The limit of the method, stated**: one change the contract cannot see (a value that changes
+  meaning but keeps its type).
+- **The order that keeps teams unblocked**: a consumer that needs a new field waits until the
+  provider has added it and deployed.
+
+## Run it
+
+Needs Docker and [uv](https://docs.astral.sh/uv/). One command:
+
+```
+uv run python scripts/run_all.py
+```
+
+It starts a Pact Broker on `127.0.0.1:19292`, lets the storefront write and publish its pact, lets
+the catalogue verify it, asks the deploy gate, plays the 20 planted changes and writes the contract
+matrix. About one minute. The exit code is not zero if any step fails.
+
+| Command | Effect |
+|---|---|
+| `scripts/run_all.py --fast` | the same without the planted changes, about 20 seconds |
+| `scripts/run_all.py down` | removes the broker |
+
+If port 19292 is taken, set `BROKER_PORT`. Run on a broker that starts empty: the checks record
+deployments in the `test` environment, so remove it between runs.
+
+## The two services
+
+- `catalogue` (provider, `src/catalogue`): `GET /products` (with `limit`) and `GET /products/{id}`.
+  Every error has one shape, `{"error": {"code", "message"}}`.
+- `storefront` (consumer, `src/storefront`): calls the catalogue and shows prices the way a
+  customer reads them (`12.50 EUR`). It reads five fields and ignores the rest.
 
 ```
 PORT=8000 uv run python -m catalogue
 PORT=8001 CATALOGUE_URL=http://127.0.0.1:8000 uv run python -m storefront
-uv run pytest --cov
 ```
 
-## Consumer contracts (stage 3)
-
-`tests/contract/` holds what `storefront` needs from `catalogue`: three interactions, run against Pact's mock server with the real client. They write `pacts/storefront-catalogue.json`, which contains only the fields the client reads.
+## How it works
 
 ```
-uv run pytest tests/contract
-uv run python scripts/publish_pacts.py   # starts the local broker if needed
+storefront tests --write--> pact file --publish--> Pact Broker <--verify-- catalogue
+                                                        |
+                                              can-i-deploy (the gate)
 ```
 
-The version published is the Git commit (`+dirty` if the tree has changes) and the branch is recorded with it. In CI both come from environment variables (`PACT_VERSION`, `PACT_BRANCH`).
+1. `tests/contract/`: the storefront's real client runs against Pact's mock server; the pact file
+   holds only what the client reads.
+2. `scripts/publish_pacts.py`: the pact goes to the broker with the Git commit as version and the
+   branch recorded.
+3. `tests/provider/`: the real catalogue is served and the pacts from the broker are replayed
+   against it. Provider states fill the store first. A state the catalogue does not know, or no
+   pact at all, fails the run.
+4. `scripts/gate.py`: can the two services of this commit be deployed together? If yes, the deploy
+   to `test` is simulated (recorded in the broker).
+5. `tests/changes/`: each planted change is verified, published and put through the gate.
 
-## Provider verification (stage 4)
+## Read the matrix
 
-`tests/provider/` replays the pacts from the broker against the real `catalogue` (served by uvicorn on a free port). Provider states in `tests/provider/states.py` fill the in-memory store before each interaction; a state the catalogue does not know fails the run. If no pact is found, the run fails too.
+The [contract matrix](https://pelin-dragos.github.io/contract-testing-pact/matrix/) lists one row
+per storefront version against one catalogue version. A catalogue version on a `planted/<id>`
+branch carries the change with that id from [docs/breaking-changes.md](docs/breaking-changes.md).
+"Verified" means the catalogue satisfied the pact; "verification failed" is what a breaking change
+must produce. The test report names, for each refusal, the interaction and the difference
+(`Actual map is missing the following keys: price_cents`).
+
+## What it does not test, and why
+
+| Not covered | Why |
+|---|---|
+| A value that keeps its type but changes meaning (U01) | a contract checks shape and type; a test of values catches it |
+| Performance and timeouts | not a contract question; project 4 covers performance |
+| Messages and events | project 12 covers messaging |
+| Many consumers, many providers | two services are enough to show the method; a real system adds selectors and pending pacts |
+| Contract history over time | the broker lives only for the length of a run ([ADR 0003](docs/adr/0003-throwaway-broker.md)) |
+| A real deployment | the deploy is simulated; the decision is the point |
+| Real or personal data | all data is synthetic |
+
+## Check the code
 
 ```
-docker compose up -d --wait
-uv run pytest tests/contract && uv run python scripts/publish_pacts.py
-PACT_PUBLISH_VERIFICATION=1 uv run pytest -m broker   # sends the result to the broker
-docker compose down -v
+uv run ruff check
+uv run ruff format --check
+uv run mypy
+uv run pytest --cov            # no Docker: unit tests and consumer contract tests, gate 95%
 ```
 
-A failing verification names the interaction and shows the body difference, for example `Actual map is missing the following keys: price_cents`. The `broker` tests are left out of a plain `uv run pytest`, which needs no Docker.
+## Metrics
 
-## Breaking and compatible changes (stage 5)
+Measured, with conditions, in [docs/metrics.md](docs/metrics.md). In short: the whole proof takes
+about a minute locally; a pull request is checked in under a minute and a half in CI; 20 of 20
+planted changes get the outcome written for them.
 
-`docs/breaking-changes.md` lists 20 planted changes to the catalogue (a control, 6 compatible, 12 breaking, 1 known gap) with the outcome expected for each. `tests/changes/` applies every one to the running catalogue, verifies it against the storefront pact, publishes the result and asks `can-i-deploy` about the `test` environment. A second scenario plays a consumer feature branch that needs a field the provider does not have yet.
+## Documents
 
-```
-docker compose up -d --wait
-uv run pytest tests/contract && uv run python scripts/publish_pacts.py
-uv run pytest -m broker tests/changes       # also writes reports/changes.json
-docker compose down -v
-```
-
-Run it on a broker that starts empty (`docker compose down -v` first): the checks record deployments in the `test` environment.
+[Test strategy](docs/test-strategy.md) · [Changes catalogue](docs/breaking-changes.md) ·
+[CI/CD](docs/ci-cd.md) · [Decisions](docs/adr) · [Contributing](CONTRIBUTING.md) ·
+[License](LICENSE) (MIT)
