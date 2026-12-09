@@ -31,7 +31,9 @@ module-name = ["catalogue", "storefront"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra --strict-markers --strict-config"
+addopts = "-ra --strict-markers --strict-config -m 'not broker'"
+pythonpath = [".", "scripts"]
+markers = ["broker: needs the local Pact Broker with published pacts (run with -m broker)"]
 
 [tool.ruff]
 line-length = 100
@@ -44,6 +46,7 @@ select = ["E", "F", "I", "B", "UP", "SIM", "PT", "RUF"]
 python_version = "3.12"
 strict = true
 files = ["src", "scripts", "tests"]
+mypy_path = "scripts"
 
 [tool.coverage.run]
 source = ["catalogue", "storefront"]

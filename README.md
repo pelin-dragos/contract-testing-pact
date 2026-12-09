@@ -2,21 +2,7 @@
 
 Consumer-driven contract testing with Pact: two small services, a Pact Broker and a `can-i-deploy` gate.
 
-Work in progress (stage 3 of 7: consumer contracts). The full README comes in stage 7.
-
-## Run the spike
-
-Needs Docker and [uv](https://docs.astral.sh/uv/).
-
-```
-uv sync
-uv run python scripts/spike.py
-docker compose down -v
-```
-
-The spike starts a throwaway Pact Broker, writes one consumer contract, verifies a compatible
-provider and a provider with a planted breaking change, and shows that `can-i-deploy` accepts the
-first and refuses the second.
+Work in progress (stage 4 of 7: provider verification). The full README comes in stage 7.
 
 ## The two services (stage 2)
 
@@ -39,3 +25,16 @@ uv run python scripts/publish_pacts.py   # starts the local broker if needed
 ```
 
 The version published is the Git commit (`+dirty` if the tree has changes) and the branch is recorded with it. In CI both come from environment variables (`PACT_VERSION`, `PACT_BRANCH`).
+
+## Provider verification (stage 4)
+
+`tests/provider/` replays the pacts from the broker against the real `catalogue` (served by uvicorn on a free port). Provider states in `tests/provider/states.py` fill the in-memory store before each interaction; a state the catalogue does not know fails the run. If no pact is found, the run fails too.
+
+```
+docker compose up -d --wait
+uv run pytest tests/contract && uv run python scripts/publish_pacts.py
+PACT_PUBLISH_VERIFICATION=1 uv run pytest -m broker   # sends the result to the broker
+docker compose down -v
+```
+
+A failing verification names the interaction and shows the body difference, for example `Actual map is missing the following keys: price_cents`. The `broker` tests are left out of a plain `uv run pytest`, which needs no Docker.
