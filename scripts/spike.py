@@ -9,44 +9,19 @@ Run: uv run python scripts/spike.py
 from __future__ import annotations
 
 import json
-import os
-import shutil
 import subprocess
-import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 from typing import Any
 
 import httpx
 from pact import Pact, Verifier, match
+from pactlib import BROKER, PACTS, ROOT, pact_cli
 
-ROOT = Path(__file__).resolve().parent.parent
-PACTS = ROOT / "pacts"
-BROKER = os.environ.get("BROKER_URL", f"http://127.0.0.1:{os.environ.get('BROKER_PORT', '19292')}")
 CONSUMER = "storefront"
 PROVIDER = "catalogue"
 
 PRODUCT = {"id": 1, "sku": "HAMMER-1", "name": "Claw hammer", "price": 12.5, "currency": "EUR"}
-
-
-def pact_cli(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
-    """Run the Pact CLI that ships with `pact-python-cli`."""
-    exe = shutil.which("pact", path=str(Path(sys.executable).parent))
-    if exe is None:
-        raise RuntimeError("pact CLI not found next to the Python interpreter")
-    result = subprocess.run(
-        [exe, *args],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        check=False,
-        cwd=ROOT,
-    )
-    if check and result.returncode != 0:
-        raise RuntimeError(f"pact {' '.join(args)} failed:\n{result.stdout}\n{result.stderr}")
-    return result
 
 
 # --- consumer side -----------------------------------------------------------------------------

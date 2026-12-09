@@ -2,7 +2,7 @@
 
 Consumer-driven contract testing with Pact: two small services, a Pact Broker and a `can-i-deploy` gate.
 
-Work in progress (stage 2 of 7: the two services). The full README comes in stage 7.
+Work in progress (stage 3 of 7: consumer contracts). The full README comes in stage 7.
 
 ## Run the spike
 
@@ -28,3 +28,14 @@ PORT=8000 uv run python -m catalogue
 PORT=8001 CATALOGUE_URL=http://127.0.0.1:8000 uv run python -m storefront
 uv run pytest --cov
 ```
+
+## Consumer contracts (stage 3)
+
+`tests/contract/` holds what `storefront` needs from `catalogue`: three interactions, run against Pact's mock server with the real client. They write `pacts/storefront-catalogue.json`, which contains only the fields the client reads.
+
+```
+uv run pytest tests/contract
+uv run python scripts/publish_pacts.py   # starts the local broker if needed
+```
+
+The version published is the Git commit (`+dirty` if the tree has changes) and the branch is recorded with it. In CI both come from environment variables (`PACT_VERSION`, `PACT_BRANCH`).
