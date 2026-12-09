@@ -1,0 +1,36 @@
+[project]
+name = "contract-testing-pact"
+version = "0.1.0"
+description = "Consumer-driven contract testing with Pact: two small services, a Pact Broker and a can-i-deploy gate."
+readme = "README.md"
+requires-python = ">=3.12,<3.15"
+dependencies = [
+    "httpx>=0.28",
+    "pact-python>=4.2,<5",
+    "pact-python-cli>=1!1.0.1,<1!2",
+]
+
+[dependency-groups]
+dev = [
+    "mypy>=1.13",
+    "pre-commit>=4",
+    "pytest>=8",
+    "pytest-cov>=6",
+    "ruff>=0.8",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers --strict-config"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "PT", "RUF"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["scripts"]
