@@ -2,7 +2,7 @@
 
 Consumer-driven contract testing with Pact: two small services, a Pact Broker and a `can-i-deploy` gate.
 
-Work in progress (stage 4 of 7: provider verification). The full README comes in stage 7.
+Work in progress (stage 5 of 7: breaking and compatible changes). The full README comes in stage 7.
 
 ## The two services (stage 2)
 
@@ -38,3 +38,16 @@ docker compose down -v
 ```
 
 A failing verification names the interaction and shows the body difference, for example `Actual map is missing the following keys: price_cents`. The `broker` tests are left out of a plain `uv run pytest`, which needs no Docker.
+
+## Breaking and compatible changes (stage 5)
+
+`docs/breaking-changes.md` lists 20 planted changes to the catalogue (a control, 6 compatible, 12 breaking, 1 known gap) with the outcome expected for each. `tests/changes/` applies every one to the running catalogue, verifies it against the storefront pact, publishes the result and asks `can-i-deploy` about the `test` environment. A second scenario plays a consumer feature branch that needs a field the provider does not have yet.
+
+```
+docker compose up -d --wait
+uv run pytest tests/contract && uv run python scripts/publish_pacts.py
+uv run pytest -m broker tests/changes       # also writes reports/changes.json
+docker compose down -v
+```
+
+Run it on a broker that starts empty (`docker compose down -v` first): the checks record deployments in the `test` environment.

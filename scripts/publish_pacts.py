@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import sys
 
-from pactlib import BROKER, PACTS, ensure_broker, git_branch, git_version, pact_cli
+from pactlib import PACTS, ensure_broker, git_branch, git_version, publish_pacts
 
 
 def main() -> int:
@@ -17,17 +17,7 @@ def main() -> int:
         return 1
     ensure_broker()
     version, branch = git_version(), git_branch()
-    result = pact_cli(
-        "broker",
-        "publish",
-        str(PACTS),
-        "--broker-base-url",
-        BROKER,
-        "--consumer-app-version",
-        version,
-        "--branch",
-        branch,
-    )
+    result = publish_pacts(PACTS, version, branch)
     # The CLI prints emoji, which a Windows console (cp1252) cannot show.
     print(result.stdout.strip().encode("ascii", "ignore").decode())
     print(f"Published {len(files)} pact file(s) as version {version} on branch {branch}.")

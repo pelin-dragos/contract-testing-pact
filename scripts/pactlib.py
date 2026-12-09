@@ -68,3 +68,53 @@ def pact_cli(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]
     if check and result.returncode != 0:
         raise RuntimeError(f"pact {' '.join(args)} failed:\n{result.stdout}\n{result.stderr}")
     return result
+
+
+def publish_pacts(directory: Path, version: str, branch: str) -> subprocess.CompletedProcess[str]:
+    """Publish every pact file in `directory` as a consumer version on a branch."""
+    return pact_cli(
+        "broker",
+        "publish",
+        str(directory),
+        "--broker-base-url",
+        BROKER,
+        "--consumer-app-version",
+        version,
+        "--branch",
+        branch,
+    )
+
+
+def record_deployment(pacticipant: str, version: str, environment: str) -> None:
+    """Tell the broker that this version now runs in the environment."""
+    pact_cli(
+        "broker",
+        "record-deployment",
+        "--broker-base-url",
+        BROKER,
+        "--pacticipant",
+        pacticipant,
+        "--version",
+        version,
+        "--environment",
+        environment,
+    )
+
+
+def can_i_deploy(
+    pacticipant: str, version: str, environment: str
+) -> subprocess.CompletedProcess[str]:
+    """Ask the broker whether this version is safe to deploy; exit code 0 means yes."""
+    return pact_cli(
+        "broker",
+        "can-i-deploy",
+        "--broker-base-url",
+        BROKER,
+        "--pacticipant",
+        pacticipant,
+        "--version",
+        version,
+        "--to-environment",
+        environment,
+        check=False,
+    )
